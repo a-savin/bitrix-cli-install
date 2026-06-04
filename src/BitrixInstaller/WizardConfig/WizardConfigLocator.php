@@ -7,7 +7,7 @@ use SplFileObject;
 
 class WizardConfigLocator
 {
-    /** @var string[] */
+    /** @var string[] - директории к конфигурационным файлам */
     private $configDirectories;
 
     public function __construct(array $configDirectories)
@@ -16,22 +16,28 @@ class WizardConfigLocator
     }
 
     /**
-     * @param string $relativeConfigPath
-     * @param array $configDirectories
-     * @param bool $useFallback
+     * Ищет конфигурационный файл по относительному пути
+     * @param string $configFilePath - относительный путь к конфигурационному файлу
+     * @param array $configDirectories - дополнительные пути к конфигурационным файлам, где искать конфиг-файл
+     * @param bool $useFallback - использовать дополнительные пути к конфигурационным файлам
      *
      * @return SplFileObject
      *
      * @throws Exception
      */
-    public function locate(string $relativeConfigPath, array $configDirectories = [], bool $useFallback = true): SplFileObject
+    public function locate(string $configFilePath, array $configDirectories = [], bool $useFallback = true): SplFileObject
     {
+        //Если путь начинается с /, то скорее всего это абсолютный путь и надо сначала проверить его на существование
+        if (str_starts_with($configFilePath, '/') && file_exists($configFilePath)) {
+            return new SplFileObject(realpath($configFilePath));
+        }
+
         if ($useFallback) {
             $configDirectories = array_merge($configDirectories, $this->configDirectories);
         }
 
         foreach ($configDirectories as $configDirectory) {
-            $configPath = $configDirectory . DIRECTORY_SEPARATOR . $relativeConfigPath;
+            $configPath = $configDirectory . DIRECTORY_SEPARATOR . $configFilePath;
             if (file_exists($configPath)) {
                 return new SplFileObject(realpath($configPath));
             }
@@ -39,16 +45,8 @@ class WizardConfigLocator
 
         throw new Exception(sprintf(
             'Не удалось найти конфигурацию установки по адресу "%s" по следующим путям: %s',
-            $relativeConfigPath,
+            $configFilePath,
             implode(', ', $configDirectories)
         ));
-    }
-
-    /**
-     * @return string[]
-     */
-    public function configDirectories(): array
-    {
-        return $this->configDirectories;
     }
 }

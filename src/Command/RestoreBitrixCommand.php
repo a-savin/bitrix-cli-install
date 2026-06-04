@@ -121,10 +121,10 @@ class RestoreBitrixCommand extends Command
             $this->bitrixRestorer->restore(
                 new BitrixRestoreConfig(
                     $documentRoot,
-                    $input->getOption(self::OPT_SCRIPT),
-                    $input->getArgument(self::ARG_BACKUP),
-                    $input->getOption(self::OPT_SKIPS),
-                    $input->getOption(self::OPT_WIZARD_CONFIG) ?: null
+                    $input->getOption(self::OPT_SCRIPT),//Путь до restore.php
+                    $input->getArgument(self::ARG_BACKUP),//Путь к файлу бекапа.
+                    $input->getOption(self::OPT_SKIPS),//Какие шаги пропускать в восстановлении бэкапа
+                    $input->getOption(self::OPT_WIZARD_CONFIG) ?: null //Путь до конфиг файла
                 )
             );
         } catch (Exception $e) {
@@ -142,6 +142,11 @@ class RestoreBitrixCommand extends Command
         return 0;
     }
 
+    /**
+     * События для вывода прогресса в консоль.
+     * @param SymfonyStyle $ss
+     * @return EventSubscriberInterface
+     */
     private function createEventSubscriber(SymfonyStyle $ss): EventSubscriberInterface
     {
         return new class($ss) implements EventSubscriberInterface {

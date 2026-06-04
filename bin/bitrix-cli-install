@@ -5,10 +5,10 @@ declare(strict_types=1);
 
 use Maximaster\BitrixCliInstall\BitrixInstaller\BitrixInstaller;
 use Maximaster\BitrixCliInstall\BitrixRestorer\BitrixRestorer;
-use Maximaster\BitrixCliInstall\BitrixRestorer\ResourceProcessor\RemoteBackupResourceProcessor;
 use Maximaster\BitrixCliInstall\PathResolver;
 use Maximaster\BitrixCliInstall\ResourceProcessor\ComplexResourceProcessor;
 use Maximaster\BitrixCliInstall\ResourceProcessor\LocalFileValidateResourceProcessor;
+use Maximaster\BitrixCliInstall\ResourceProcessor\LocalGzResourceProcessor;
 use Maximaster\BitrixCliInstall\ResourceProcessor\LocalZipResourceProcessor;
 use Maximaster\BitrixCliInstall\ResourceProcessor\RemoteResourceProcessor;
 use Maximaster\BitrixCliInstall\BitrixInstaller\ResourceProcessor\UnpackedBitrixValidatorProcessor;
@@ -73,6 +73,7 @@ $bitrixInstaller = new BitrixInstaller(
     ComplexResourceProcessor::fromArray([
         $remoteResourceProcessor,
         new LocalZipResourceProcessor(),
+        new LocalGzResourceProcessor(),
         new UnpackedBitrixValidatorProcessor($distributiveFiles),
     ], $eventDispatcher),
     $eventDispatcher
@@ -102,10 +103,7 @@ $app->addCommands([
                 [$remoteResourceProcessor, new LocalFileValidateResourceProcessor()],
                 $eventDispatcher
             ),
-            ComplexResourceProcessor::fromArray(
-                [new RemoteBackupResourceProcessor()],
-                $eventDispatcher
-            ),
+
             $wizardConfigFactory,
             $eventDispatcher
         ),

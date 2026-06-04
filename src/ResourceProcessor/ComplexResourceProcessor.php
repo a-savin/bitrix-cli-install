@@ -43,7 +43,7 @@ class ComplexResourceProcessor implements ResourceProcessorInterface
 
             $resourceUri = $processor->process($resourceUri, $workingDirectory);
 
-            $this->dispatcher && $this->dispatcher->dispatch(new ResourceProcessorFinished($processor));
+            $this->dispatcher && $this->dispatcher?->dispatch(new ResourceProcessorFinished($processor));
 
             if (!$resourceUri) {
                 break;

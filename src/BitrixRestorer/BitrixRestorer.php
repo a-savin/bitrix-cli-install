@@ -29,7 +29,6 @@ class BitrixRestorer
     private $restoreScriptProcessor;
 
     /** @var ResourceProcessorInterface */
-    private $backupProcessor;
 
     /** @var WizardConfigFactory */
     private $wizardConfigFactory;
@@ -40,13 +39,11 @@ class BitrixRestorer
     public function __construct(
         CliEntFactory $cliEntFactory,
         ResourceProcessorInterface $restoreScriptProcessor,
-        ResourceProcessorInterface $backupProcessor,
         WizardConfigFactory $wizardConfigFactory,
         EventDispatcherInterface $dispatcher = null
     ) {
         $this->cliEntFactory = $cliEntFactory;
         $this->restoreScriptProcessor = $restoreScriptProcessor;
-        $this->backupProcessor = $backupProcessor;
         $this->wizardConfigFactory = $wizardConfigFactory;
         $this->dispatcher = $dispatcher;
     }
@@ -58,16 +55,20 @@ class BitrixRestorer
      */
     public function restore(BitrixRestoreConfig $config)
     {
+        //Скопировать /restore.php из внешнего источника - проверка кто это сможет сделать.
         if (!$this->restoreScriptProcessor->supports($config->restoreScriptUri)) {
             throw new Exception(sprintf('Формат ссылки на скрипт восстановления не поддерживается: %s', $config->restoreScriptUri));
         }
 
+        //Копирование /restore.php из внешнего источника
         $this->restoreScriptProcessor->process($config->restoreScriptUri, $config->documentRoot->getPathname());
 
         $client = $this->cliEntFactory->build($config->documentRoot->getPathname());
 
+        //Вносим ряд исправлений в restore.php
         $this->patchRestore($config);
 
+        //Инициализация восстановления если в конфиге указан этот этап. Первая страница выбора варианта скачивания бэкапа.
         if ($this->isAllowedStep(BitrixRestoreStageEnum::INIT_RESTORE(), $config)) {
             $this->initRestore($config, $client);
         }
@@ -78,14 +79,18 @@ class BitrixRestorer
             ? BackupLocationTypeEnum::REMOTE()
             : BackupLocationTypeEnum::LOCAL();
 
+
         if ($backupLocationType->isRemote()) {
+            //Скачивание бэкапа если разрешено в конфиге
             if ($this->isAllowedStep(BitrixRestoreStageEnum::DOWNLOAD_BACKUP(), $config)) {
                 $this->downloadBackup($config, $client);
             }
         } else {
+            //Копирование локального бэкапа в папку сайта
             $this->copyBackup($config->backupUri, $config->documentRoot->getPathname());
         }
 
+        //Распаковка бэкапа
         if ($this->isAllowedStep(BitrixRestoreStageEnum::UNPACK_BACKUP(), $config) && $backupFormat !== 'sql') {
             $unpackResponse = $this->unpackBackup($config, $client);
         }
@@ -148,13 +153,17 @@ class BitrixRestorer
         array $payload = [],
         callable $handler = null
     ) {
+        //Событие для визуализации процесса в консоли (заголовок и прогресс бар этапов скачивания бэкапа или восстановления базы данных)
         $this->dispatcher && $this->dispatcher->dispatch(new RestoreStepPrepared($config, $stage, $payload));
 
         $response = $client->post(self::RESTORE_URI, [ RequestOptions::FORM_PARAMS => $payload ]);
+
         $restoreResponse = $this->parseRestoreResponse($response);
 
+        //Проверить что статус 200 и нет ошибок в теле html, которые битрикс возвращает, иначе выбросит исключение.
         $this->validateResponse($restoreResponse);
 
+        //Событие для визуализации процесса в консоли (прогресс бар этапов скачивания бэкапа или восстановления базы данных = 100%)
         $this->dispatcher && $this->dispatcher->dispatch(new RestoreStepFinished($config, $stage, $payload, $restoreResponse));
 
         if ($handler) {
@@ -165,6 +174,12 @@ class BitrixRestorer
         return $response;
     }
 
+    /**
+     * Добавляет html строку с содержимым body
+     * и текущий процент прогресс бара.
+     * @param ResponseInterface $response
+     * @return RestoreResponse
+     */
     private function parseRestoreResponse(ResponseInterface $response): RestoreResponse
     {
         $responseBody = $response->getBody()->getContents();
@@ -228,11 +243,14 @@ class BitrixRestorer
     {
         // Заменить ВСЮ строку значением, если в сроке есть вхождение данного ключа
         $replaces = [
-            // Под PHP 7.4 сыпется в огромный количеством E_DEPRECATED на стадии распаковки,
+            // Под PHP 7.4 сыпется с огромным количеством E_DEPRECATED на стадии распаковки,
             // поэтому добавляем их в список исключений
             'error_reporting(' => 'error_reporting(E_ALL & ~E_NOTICE & ~E_STRICT & ~E_DEPRECATED);',
-            // Чтобы чаще обновлялся прогресс восстановления
-            'define("STEP_TIME"' => 'define("STEP_TIME", 5);',
+            // Чтобы чаще обновлялся прогресс восстановления. Чем больше число, тем быстрее пройдет распаковка бэкапа.
+            // Но не должно превышать max_execution_time. Слишком маленькое значение будет чаще менять прогресс бар, но
+            // будет проблема с большими архивами - не будет успевать за хит получать файлы для распаковки, которые ещё
+            // не распаковались.
+            'define("STEP_TIME"' => 'define("STEP_TIME", 30);',
         ];
 
         $restoreFile = $config->documentRoot->getPathname() . DIRECTORY_SEPARATOR . self::RESTORE_URI;
@@ -290,7 +308,7 @@ class BitrixRestorer
                 [$this, 'collectNextPayload']
             );
 
-            if ($payload['source'] === 'download') {
+            if (isset($payload['source']) && $payload['source'] === 'download') {
                 continue;
             }
 
@@ -319,7 +337,11 @@ class BitrixRestorer
         ];
 
         while (true) {
-            /** @var array $payload */
+            /**
+             * Получаем респонс с последнего запроса, т.к. процесс распаковки происходит не за один хит.
+             * И передаем в следующий хит пока не получим полностью распакованный бэкап или ошибку
+             * @var array $payload
+             */
             $payload = $this->step(
                 $config,
                 BitrixRestoreStageEnum::UNPACK_BACKUP(),
@@ -353,6 +375,9 @@ class BitrixRestorer
         return $payload;
     }
 
+    /*
+     * Подготавливает данные для следующего запроса - собирает данные из формы
+     */
     private function collectNextPayload(RestoreResponse $response): array
     {
         $crawler = new Crawler($response->responseBody);
@@ -390,6 +415,7 @@ class BitrixRestorer
     }
 
     /**
+     * Создание базы данных из конфига, который задан во входных данных.
      * @param BitrixRestoreConfig $config
      *
      * @return RestoreDatabaseRequest
@@ -414,6 +440,11 @@ class BitrixRestorer
         );
     }
 
+    /**
+     * //Подготавливает путь к sql файлу бэкапа БД.
+     * @param string $backupUri
+     * @return string
+     */
     private function createDumpNameFromBackupUri(string $backupUri): string
     {
         if (pathinfo($backupUri, PATHINFO_EXTENSION) === 'sql') {

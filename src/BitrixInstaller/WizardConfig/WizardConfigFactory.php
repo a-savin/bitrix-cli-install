@@ -4,6 +4,7 @@ namespace Maximaster\BitrixCliInstall\BitrixInstaller\WizardConfig;
 
 use Exception;
 use Maximaster\BitrixCliInstall\BitrixInstaller\WizardConfig\Parser\WizardConfigParserInterface;
+use SplFileObject;
 
 class WizardConfigFactory
 {
@@ -20,7 +21,7 @@ class WizardConfigFactory
     }
 
     /**
-     * @param string $relativeConfigPath
+     * @param string $configFilePath
      * @param array $configDirectories
      * @param bool $useFallback
      *
@@ -29,11 +30,31 @@ class WizardConfigFactory
      * @throws Exception
      */
     public function createFromPath(
-        string $relativeConfigPath,
+        string $configFilePath,
         array $configDirectories = [],
         bool $useFallback = true
     ): WizardConfig {
-        $configFile = $this->locator->locate($relativeConfigPath, $configDirectories, $useFallback);
+        $configFile = $this->findConfigFile($configFilePath)
+            ?? $this->locator->locate($configFilePath, $configDirectories, $useFallback);
         return $this->parser->parse($configFile);
+    }
+
+    /**
+     * Поиск файла по прямому пути указанному в конфигурации и в рабочей директории
+     * @param string $configFilePath
+     * @return SplFileObject|null
+     */
+    protected function findConfigFile(string $configFilePath): ?SplFileObject
+    {
+        if (file_exists($configFilePath)) {
+            return new SplFileObject(realpath($configFilePath));
+        }
+
+        $inWorkDir = getcwd() . DIRECTORY_SEPARATOR . $configFilePath;
+        if (file_exists($inWorkDir)) {
+            return new SplFileObject(realpath($inWorkDir));
+        }
+
+        return null;
     }
 }
