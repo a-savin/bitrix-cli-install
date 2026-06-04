@@ -331,10 +331,11 @@ class BitrixRestorer
             throw new Exception(sprintf('Не удалось определить имя файла по URI: "%s"', $config->backupUri));
         }
 
-        $fixedPayload = $payload = [
+        $fixedPayload = $payload = array_filter([
             'Step' => 2,
             'arc_name' => basename($backupUrlUri),
-        ];
+            'EncryptKey' => $config->encryptKey,
+        ]);
 
         while (true) {
             /**

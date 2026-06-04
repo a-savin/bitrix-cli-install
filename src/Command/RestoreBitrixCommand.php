@@ -30,6 +30,7 @@ class RestoreBitrixCommand extends Command
     public const OPT_SCRIPT = 'script';
     public const OPT_WIZARD_CONFIG = 'wizard-config';
     public const OPT_SKIPS = 'skip';
+    public const OPT_ENCRYPT_KEY = 'encrypt-key';
 
     /** @var PathResolver */
     private $pathResolver;
@@ -94,7 +95,13 @@ class RestoreBitrixCommand extends Command
                 null,
                 InputOption::VALUE_IS_ARRAY | InputOption::VALUE_REQUIRED,
                 'Пропустить определённый шаг: ' . implode(', ', BitrixRestoreSkippableStageEnum::toArray())
-            )
+            ),
+            new InputOption(
+                self::OPT_ENCRYPT_KEY,
+                'k',
+                InputOption::VALUE_REQUIRED,
+                'Пароль для расшифровки зашифрованного архива бэкапа'
+            ),
         ]);
     }
 
@@ -124,7 +131,8 @@ class RestoreBitrixCommand extends Command
                     $input->getOption(self::OPT_SCRIPT),//Путь до restore.php
                     $input->getArgument(self::ARG_BACKUP),//Путь к файлу бекапа.
                     $input->getOption(self::OPT_SKIPS),//Какие шаги пропускать в восстановлении бэкапа
-                    $input->getOption(self::OPT_WIZARD_CONFIG) ?: null //Путь до конфиг файла
+                    $input->getOption(self::OPT_WIZARD_CONFIG) ?: null, //Путь до конфиг файла
+                    $input->getOption(self::OPT_ENCRYPT_KEY) ?: null //Пароль для зашифрованного бэкапа
                 )
             );
         } catch (Exception $e) {
