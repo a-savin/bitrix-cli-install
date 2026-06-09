@@ -6,10 +6,13 @@ use DOMNode;
 use Exception;
 use GuzzleHttp\ClientInterface;
 use GuzzleHttp\RequestOptions;
+use Maximaster\BitrixCliInstall\BitrixInstaller\WizardConfig\Enum\WizardConfigPresetEnum;
 use Maximaster\BitrixCliInstall\BitrixInstaller\WizardConfig\Enum\WizardConfigStepIdEnum;
+use Maximaster\BitrixCliInstall\BitrixInstaller\WizardConfig\WizardConfig;
 use Maximaster\BitrixCliInstall\BitrixInstaller\WizardConfig\WizardConfigFactory;
 use Maximaster\BitrixCliInstall\BitrixRestorer\Enum\BackupLocationTypeEnum;
 use Maximaster\BitrixCliInstall\BitrixRestorer\Enum\BitrixRestoreStageEnum;
+use Maximaster\BitrixCliInstall\BitrixRestorer\Event\RestoreFinished;
 use Maximaster\BitrixCliInstall\BitrixRestorer\Event\RestoreStepFinished;
 use Maximaster\BitrixCliInstall\BitrixRestorer\Event\RestoreStepPrepared;
 use Maximaster\BitrixCliInstall\ResourceProcessor\ResourceProcessorInterface;
@@ -95,12 +98,14 @@ class BitrixRestorer
             $unpackResponse = $this->unpackBackup($config, $client);
         }
 
-        if ($this->isAllowedStep(BitrixRestoreStageEnum::RESTORE_DATABASE(), $config)) {
-            // Приоритетно берём подключение конфига установки, если указано
-            // Иначе из ответа от распаковки, если она делалась
-            // Иначе делаем запрос на автоматически определённые параметры подключения
-            if ($config->wizardConfig) {
-                $restoreDatabaseRequest = $this->createRestoreDatabaseRequestFromWizardConfig($config);
+        if ($this->isAllowedStep(BitrixRestoreStageEnum::RESTORE_DATABASE(), $config) && $this->backupContainsDatabase($config->backupUri)) {
+            // 1. Стартовый конфиг приложения (явный --wizard-config или дефолтный default.yaml + env/CLI-подстановки)
+            // 2. Параметры из ответа скрипта распаковки, если он выполнялся
+            // 3. Авто-определение параметров через запрос к restore.php
+            $appWizardConfig = $this->tryLoadWizardConfig($config);
+
+            if ($appWizardConfig && $this->hasValidWizardConnectionParameters($appWizardConfig)) {
+                $restoreDatabaseRequest = $this->createRestoreDatabaseRequestFromWizardConfig($config, $appWizardConfig);
             } elseif (!empty($unpackResponse) && $this->isValidConnectionParameters($unpackResponse)) {
                 $restoreDatabaseRequest = $this->createRestoreDatabaseRequestFromRestoreResponse($config, $unpackResponse);
             } else {
@@ -110,19 +115,23 @@ class BitrixRestorer
                     throw new Exception('Не удалось определить параметры подключения к базе данных. Попробуйте указать wizardConfig с данными подключения');
                 }
 
-                $restoreDatabaseRequest = $this->createRestoreDatabaseRequestFromRestoreResponse(
-                    $config,
-                    $this->requestConnectionParameters($config, $client)
-                );
+                $restoreDatabaseRequest = $this->createRestoreDatabaseRequestFromRestoreResponse($config, $connectionParameters);
             }
 
             $this->restoreDatabase($config, $client, $restoreDatabaseRequest);
         }
+
+        $this->dispatcher && $this->dispatcher->dispatch(new RestoreFinished($config));
     }
 
     private function isAllowedStep(BitrixRestoreStageEnum $step, BitrixRestoreConfig $config): bool
     {
         return !in_array($step->getValue(), $config->skips);
+    }
+
+    private function backupContainsDatabase(string $backupUri): bool
+    {
+        return stripos(basename($backupUri), 'nosql') === false;
     }
 
     private function isValidConnectionParameters(array $connectionParams): bool
@@ -219,6 +228,8 @@ class BitrixRestorer
             [
                 'Your server is not configured for UTF-8 encoding.',
                 'Please set mbstring.func_overload=2 and mbstring.internal_encoding=UTF-8 to continue.',
+                // Информационное предупреждение restore.php при наличии .settings.php — не является ошибкой
+                'The connection settings are read from .settings.php. If you don\'t change them, current database will be overwriten.',
             ],
             '',
             $errors
@@ -416,20 +427,48 @@ class BitrixRestorer
     }
 
     /**
-     * Создание базы данных из конфига, который задан во входных данных.
-     * @param BitrixRestoreConfig $config
-     *
-     * @return RestoreDatabaseRequest
-     *
+     * Пытается загрузить wizard config — явный из $config->wizardConfig или дефолтный default.yaml.
+     * Возвращает null если файл не найден.
+     */
+    private function tryLoadWizardConfig(BitrixRestoreConfig $config): ?WizardConfig
+    {
+        $configPath = $config->wizardConfig ?? WizardConfigPresetEnum::DEFAULT;
+        try {
+            return $this->wizardConfigFactory->createFromPath(
+                $configPath,
+                [getcwd(), $config->documentRoot->getPathname()],
+                true,
+                $config->configSubstitutions
+            );
+        } catch (Exception $e) {
+            return null;
+        }
+    }
+
+    /**
+     * Проверяет что в wizard config заполнены параметры подключения к БД.
+     */
+    private function hasValidWizardConnectionParameters(WizardConfig $wizardConfig): bool
+    {
+        $step = $wizardConfig->findFirstStepOfId(WizardConfigStepIdEnum::CREATE_DATABASE());
+        if (!$step) {
+            return false;
+        }
+
+        $payload = $step->payload();
+        return !empty($payload['__wiz_host'])
+            && !empty($payload['__wiz_user'])
+            && !empty($payload['__wiz_database']);
+    }
+
+    /**
+     * Создание запроса на восстановление БД из wizard config.
      * @throws Exception
      */
-    private function createRestoreDatabaseRequestFromWizardConfig(BitrixRestoreConfig $config): RestoreDatabaseRequest
-    {
-        $wizardConfig = $this->wizardConfigFactory->createFromPath(
-            $config->wizardConfig,
-            [getcwd(), $config->documentRoot->getPathname()]
-        );
-
+    private function createRestoreDatabaseRequestFromWizardConfig(
+        BitrixRestoreConfig $config,
+        WizardConfig $wizardConfig
+    ): RestoreDatabaseRequest {
         $connectionParams = $wizardConfig->getFirstStepOfId(WizardConfigStepIdEnum::CREATE_DATABASE())->payload();
 
         return new RestoreDatabaseRequest(
@@ -452,8 +491,14 @@ class BitrixRestorer
             return $backupUri;
         }
 
-        $fileName = basename(pathinfo($backupUri, PATHINFO_BASENAME), '.tar.gz');
-        return "{$fileName}.sql";
+        $fileName = basename($backupUri);
+        foreach (['.tar.gz', '.enc.gz'] as $ext) {
+            if (substr($fileName, -strlen($ext)) === $ext) {
+                return substr($fileName, 0, -strlen($ext)) . '.sql';
+            }
+        }
+
+        return pathinfo($fileName, PATHINFO_FILENAME) . '.sql';
     }
 
     /**

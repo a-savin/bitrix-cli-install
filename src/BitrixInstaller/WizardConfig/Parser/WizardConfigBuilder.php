@@ -24,8 +24,11 @@ class WizardConfigBuilder
         $this->subtitutions = $subtitutions;
     }
 
-    public function build(array $configData): WizardConfig
+    public function build(array $configData, array $overrideSubstitutions = []): WizardConfig
     {
+        // CLI-флаги перекрывают env-переменные, явные значения в YAML не затрагиваются
+        $substitutions = $overrideSubstitutions + $this->subtitutions;
+
         $steps = [];
 
         foreach ($configData[self::STEPS_KEY] as $rawStep) {
@@ -38,26 +41,26 @@ class WizardConfigBuilder
                 foreach ($variationIterator as $variation) {
                     $step = $variation + $rawStep;
                     unset($step[self::CARTESIAN_PRODUCT_KEY]);
-                    $steps[] = $this->createStep($rawStep[self::ID_KEY], $step);
+                    $steps[] = $this->createStep($rawStep[self::ID_KEY], $step, $substitutions);
                 }
             } else {
-                $steps[] = $this->createStep($rawStep[self::ID_KEY], $rawStep);
+                $steps[] = $this->createStep($rawStep[self::ID_KEY], $rawStep, $substitutions);
             }
         }
 
         return new WizardConfig($steps);
     }
 
-    private function createStep(string $id, array $payload): WizardConfigStep
+    private function createStep(string $id, array $payload, array $substitutions): WizardConfigStep
     {
-        $this->replaceSubtitutions($payload);
+        $this->replaceSubtitutions($payload, $substitutions);
         return new WizardConfigStep($id, $payload);
     }
 
-    private function replaceSubtitutions(array &$payload): void
+    private function replaceSubtitutions(array &$payload, array $substitutions): void
     {
         foreach ($payload as $field => &$value) {
-            foreach ($this->subtitutions as $subtitutionName => $subtitutionValue) {
+            foreach ($substitutions as $subtitutionName => $subtitutionValue) {
                 $value = str_replace("%{$subtitutionName}%", $subtitutionValue, strval($value));
             }
         }

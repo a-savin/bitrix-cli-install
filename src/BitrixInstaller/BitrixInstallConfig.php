@@ -19,11 +19,15 @@ class BitrixInstallConfig
     /** @var int */
     private $repeat;
 
+    /** @var array */
+    private $configSubstitutions;
+
     public function __construct(
         string $distributivePackageUri,
         SplFileInfo $documentRoot,
         string $wizardConfig,
-        int $repeat
+        int $repeat,
+        array $configSubstitutions = []
     ) {
         if (empty($distributivePackageUri)) {
             throw new InvalidArgumentException(sprintf('Аргумент distributivePackageUri не должен быть пустым'));
@@ -45,6 +49,7 @@ class BitrixInstallConfig
         $this->documentRoot = $documentRoot;
         $this->wizardConfig = $wizardConfig;
         $this->repeat = $repeat;
+        $this->configSubstitutions = $configSubstitutions;
     }
 
     public function distributivePackageUri(): string
@@ -65,5 +70,10 @@ class BitrixInstallConfig
     public function repeat(): int
     {
         return $this->repeat;
+    }
+
+    public function configSubstitutions(): array
+    {
+        return $this->configSubstitutions;
     }
 }

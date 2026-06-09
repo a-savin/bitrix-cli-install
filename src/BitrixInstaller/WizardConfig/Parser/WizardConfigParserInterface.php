@@ -7,5 +7,5 @@ use SplFileObject;
 
 interface WizardConfigParserInterface
 {
-    public function parse(SplFileObject $configFile): WizardConfig;
+    public function parse(SplFileObject $configFile, array $overrideSubstitutions = []): WizardConfig;
 }

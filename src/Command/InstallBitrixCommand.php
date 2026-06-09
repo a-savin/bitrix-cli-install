@@ -41,7 +41,25 @@ class InstallBitrixCommand extends Command
     public const OPT_WIZARD_CONFIG = 'wizard-config';
     public const OPT_REPEAT = 'repeat';
 
+    public const OPT_DB_HOST = 'db-host';
+    public const OPT_DB_NAME = 'db-name';
+    public const OPT_DB_USER = 'db-user';
+    public const OPT_DB_PASSWORD = 'db-password';
+    public const OPT_ADMIN_LOGIN = 'admin-login';
+    public const OPT_ADMIN_PASSWORD = 'admin-password';
+    public const OPT_ADMIN_EMAIL = 'admin-email';
+
     public const WIZARD_CONFIG_DEFAULT = 'default.yaml';
+
+    private const CONFIG_OPTION_MAP = [
+        self::OPT_DB_HOST      => 'BITRIX_DB_HOST',
+        self::OPT_DB_NAME      => 'BITRIX_DB_NAME',
+        self::OPT_DB_USER      => 'BITRIX_DB_LOGIN',
+        self::OPT_DB_PASSWORD  => 'BITRIX_DB_PASSWORD',
+        self::OPT_ADMIN_LOGIN  => 'BITRIX_ADMIN_LOGIN',
+        self::OPT_ADMIN_PASSWORD => 'BITRIX_ADMIN_PASSWORD',
+        self::OPT_ADMIN_EMAIL  => 'BITRIX_ADMIN_EMAIL',
+    ];
 
     /** @var PathResolver */
     private $pathResolver;
@@ -113,6 +131,13 @@ class InstallBitrixCommand extends Command
                 'Сколько раз повторять запрос, если произошла ошибка',
                 5
             ),
+            new InputOption(self::OPT_DB_HOST, null, InputOption::VALUE_REQUIRED, 'Хост БД (перекрывает env BITRIX_DB_HOST)'),
+            new InputOption(self::OPT_DB_NAME, null, InputOption::VALUE_REQUIRED, 'Имя БД (перекрывает env BITRIX_DB_NAME)'),
+            new InputOption(self::OPT_DB_USER, null, InputOption::VALUE_REQUIRED, 'Пользователь БД (перекрывает env BITRIX_DB_LOGIN)'),
+            new InputOption(self::OPT_DB_PASSWORD, null, InputOption::VALUE_REQUIRED, 'Пароль БД (перекрывает env BITRIX_DB_PASSWORD)'),
+            new InputOption(self::OPT_ADMIN_LOGIN, null, InputOption::VALUE_REQUIRED, 'Логин администратора (перекрывает env BITRIX_ADMIN_LOGIN)'),
+            new InputOption(self::OPT_ADMIN_PASSWORD, null, InputOption::VALUE_REQUIRED, 'Пароль администратора (перекрывает env BITRIX_ADMIN_PASSWORD)'),
+            new InputOption(self::OPT_ADMIN_EMAIL, null, InputOption::VALUE_REQUIRED, 'Email администратора (перекрывает env BITRIX_ADMIN_EMAIL)'),
         ]);
     }
 
@@ -169,7 +194,8 @@ class InstallBitrixCommand extends Command
                     $distributiveUri,
                     $documentRoot,
                     $input->getOption(self::OPT_WIZARD_CONFIG),
-                    (int) $input->getOption(self::OPT_REPEAT)
+                    (int) $input->getOption(self::OPT_REPEAT),
+                    $this->buildConfigSubstitutions($input)
                 )
             );
         } catch (Exception $e) {
@@ -239,6 +265,7 @@ class InstallBitrixCommand extends Command
                     $this->progress->setProgress($event->current);
                 } elseif ($event instanceof ResourceProcessorFinished) {
                     if ($this->progress) {
+                        $this->progress->finish();
                         $this->ss->writeln(PHP_EOL);
                         $this->progress = null;
                     }
@@ -274,5 +301,17 @@ class InstallBitrixCommand extends Command
                 }
             }
         };
+    }
+
+    private function buildConfigSubstitutions(InputInterface $input): array
+    {
+        $substitutions = [];
+        foreach (self::CONFIG_OPTION_MAP as $option => $envName) {
+            $value = $input->getOption($option);
+            if ($value !== null) {
+                $substitutions[$envName] = $value;
+            }
+        }
+        return $substitutions;
     }
 }

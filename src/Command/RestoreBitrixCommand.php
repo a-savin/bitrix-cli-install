@@ -7,6 +7,7 @@ use Maximaster\BitrixCliInstall\BitrixRestorer\BitrixRestoreConfig;
 use Maximaster\BitrixCliInstall\BitrixRestorer\BitrixRestorer;
 use Maximaster\BitrixCliInstall\BitrixRestorer\Enum\BitrixRestoreSkippableStageEnum;
 use Maximaster\BitrixCliInstall\BitrixRestorer\Enum\BitrixRestoreStageEnum;
+use Maximaster\BitrixCliInstall\BitrixRestorer\Event\RestoreFinished;
 use Maximaster\BitrixCliInstall\BitrixRestorer\Event\RestoreStepFinished;
 use Maximaster\BitrixCliInstall\BitrixRestorer\Event\RestoreStepPrepared;
 use Maximaster\BitrixCliInstall\PathResolver;
@@ -31,6 +32,18 @@ class RestoreBitrixCommand extends Command
     public const OPT_WIZARD_CONFIG = 'wizard-config';
     public const OPT_SKIPS = 'skip';
     public const OPT_ENCRYPT_KEY = 'encrypt-key';
+
+    public const OPT_DB_HOST = 'db-host';
+    public const OPT_DB_NAME = 'db-name';
+    public const OPT_DB_USER = 'db-user';
+    public const OPT_DB_PASSWORD = 'db-password';
+
+    private const CONFIG_OPTION_MAP = [
+        self::OPT_DB_HOST     => 'BITRIX_DB_HOST',
+        self::OPT_DB_NAME     => 'BITRIX_DB_NAME',
+        self::OPT_DB_USER     => 'BITRIX_DB_LOGIN',
+        self::OPT_DB_PASSWORD => 'BITRIX_DB_PASSWORD',
+    ];
 
     /** @var PathResolver */
     private $pathResolver;
@@ -102,6 +115,10 @@ class RestoreBitrixCommand extends Command
                 InputOption::VALUE_REQUIRED,
                 'Пароль для расшифровки зашифрованного архива бэкапа'
             ),
+            new InputOption(self::OPT_DB_HOST, null, InputOption::VALUE_REQUIRED, 'Хост БД (перекрывает env BITRIX_DB_HOST)'),
+            new InputOption(self::OPT_DB_NAME, null, InputOption::VALUE_REQUIRED, 'Имя БД (перекрывает env BITRIX_DB_NAME)'),
+            new InputOption(self::OPT_DB_USER, null, InputOption::VALUE_REQUIRED, 'Пользователь БД (перекрывает env BITRIX_DB_LOGIN)'),
+            new InputOption(self::OPT_DB_PASSWORD, null, InputOption::VALUE_REQUIRED, 'Пароль БД (перекрывает env BITRIX_DB_PASSWORD)'),
         ]);
     }
 
@@ -132,7 +149,8 @@ class RestoreBitrixCommand extends Command
                     $input->getArgument(self::ARG_BACKUP),//Путь к файлу бекапа.
                     $input->getOption(self::OPT_SKIPS),//Какие шаги пропускать в восстановлении бэкапа
                     $input->getOption(self::OPT_WIZARD_CONFIG) ?: null, //Путь до конфиг файла
-                    $input->getOption(self::OPT_ENCRYPT_KEY) ?: null //Пароль для зашифрованного бэкапа
+                    $input->getOption(self::OPT_ENCRYPT_KEY) ?: null, //Пароль для зашифрованного бэкапа
+                    $this->buildConfigSubstitutions($input)
                 )
             );
         } catch (Exception $e) {
@@ -148,6 +166,18 @@ class RestoreBitrixCommand extends Command
         }
 
         return 0;
+    }
+
+    private function buildConfigSubstitutions(InputInterface $input): array
+    {
+        $substitutions = [];
+        foreach (self::CONFIG_OPTION_MAP as $option => $envName) {
+            $value = $input->getOption($option);
+            if ($value !== null) {
+                $substitutions[$envName] = $value;
+            }
+        }
+        return $substitutions;
     }
 
     /**
@@ -178,6 +208,7 @@ class RestoreBitrixCommand extends Command
                     [
                         RestoreStepPrepared::class,
                         RestoreStepFinished::class,
+                        RestoreFinished::class,
                     ],
                     '__invoke'
                 );
@@ -189,31 +220,26 @@ class RestoreBitrixCommand extends Command
                     // Смена стадии
                     if ($this->activeStage === null || !$this->activeStage->equals($event->stage)) {
                         if ($this->activeProgress) {
+                            $this->activeProgress->finish();
                             $this->ss->writeln(PHP_EOL);
-
-                            if (in_array(
-                                $event->stage->getValue(),
-                                [BitrixRestoreStageEnum::DOWNLOAD_BACKUP, BitrixRestoreStageEnum::RESTORE_DATABASE]
-                            )) {
-                                if ($this->activeProgress) {
-                                    $this->activeProgress->setProgress(100);
-                                    $this->activeProgress = null;
-                                }
-                            }
+                            $this->activeProgress = null;
                         }
 
                         $this->ss->section(sprintf('Стадия "%s"', $event->stage->getValue()));
 
                         $this->activeStage = $event->stage;
                     }
-
-
                 } elseif ($event instanceof RestoreStepFinished) {
-                    if ($event->response->progress) {
-                        $this
-                            ->progressBar(100)
-                            ->setProgress($event->response->progress);
+                    if ($event->response->progress !== null) {
+                        $this->progressBar(100)->setProgress($event->response->progress);
                     }
+                } elseif ($event instanceof RestoreFinished) {
+                    if ($this->activeProgress) {
+                        $this->activeProgress->finish();
+                        $this->ss->writeln(PHP_EOL);
+                        $this->activeProgress = null;
+                    }
+                    $this->ss->success('Восстановление завершено');
                 }
             }
 

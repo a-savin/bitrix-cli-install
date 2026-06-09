@@ -57,7 +57,9 @@ class BitrixInstaller
         $documentRoot = $installConfig->documentRoot();
         $wizardConfig = $this->wizardConfigFactory->createFromPath(
             $installConfig->wizardConfig(),
-            [getcwd(), $documentRoot->getPathname()]
+            [getcwd(), $documentRoot->getPathname()],
+            true,
+            $installConfig->configSubstitutions()
         );
 
         $this->eventDispatcher && $this->eventDispatcher->dispatch(

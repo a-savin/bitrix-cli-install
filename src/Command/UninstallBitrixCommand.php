@@ -27,6 +27,18 @@ class UninstallBitrixCommand extends Command
     public const ARG_DOCUMENT_ROOT = 'document-root';
     public const OPT_WIZARD_CONFIG = 'wizard-config';
 
+    public const OPT_DB_HOST = 'db-host';
+    public const OPT_DB_NAME = 'db-name';
+    public const OPT_DB_USER = 'db-user';
+    public const OPT_DB_PASSWORD = 'db-password';
+
+    private const CONFIG_OPTION_MAP = [
+        self::OPT_DB_HOST     => 'BITRIX_DB_HOST',
+        self::OPT_DB_NAME     => 'BITRIX_DB_NAME',
+        self::OPT_DB_USER     => 'BITRIX_DB_LOGIN',
+        self::OPT_DB_PASSWORD => 'BITRIX_DB_PASSWORD',
+    ];
+
     /** @var PathResolver */
     private $pathResolver;
 
@@ -75,6 +87,10 @@ class UninstallBitrixCommand extends Command
                 'Файл содержащий данные для мастера установки',
                 WizardConfigPresetEnum::DEFAULT
             ),
+            new InputOption(self::OPT_DB_HOST, null, InputOption::VALUE_REQUIRED, 'Хост БД (перекрывает env BITRIX_DB_HOST)'),
+            new InputOption(self::OPT_DB_NAME, null, InputOption::VALUE_REQUIRED, 'Имя БД (перекрывает env BITRIX_DB_NAME)'),
+            new InputOption(self::OPT_DB_USER, null, InputOption::VALUE_REQUIRED, 'Пользователь БД (перекрывает env BITRIX_DB_LOGIN)'),
+            new InputOption(self::OPT_DB_PASSWORD, null, InputOption::VALUE_REQUIRED, 'Пароль БД (перекрывает env BITRIX_DB_PASSWORD)'),
         ]);
     }
 
@@ -86,7 +102,9 @@ class UninstallBitrixCommand extends Command
             $documentRoot = $this->pathResolver->resolve($input->getArgument(self::ARG_DOCUMENT_ROOT))->getPathname();
             $wizardConfig = $this->configFactory->createFromPath(
                 $input->getOption(self::OPT_WIZARD_CONFIG),
-                [getcwd(), $documentRoot]
+                [getcwd(), $documentRoot],
+                true,
+                $this->buildConfigSubstitutions($input)
             );
 
             $this->uninstallFiles($ss, $documentRoot);
@@ -199,5 +217,17 @@ class UninstallBitrixCommand extends Command
         }
 
         $ss->writeln(PHP_EOL);
+    }
+
+    private function buildConfigSubstitutions(InputInterface $input): array
+    {
+        $substitutions = [];
+        foreach (self::CONFIG_OPTION_MAP as $option => $envName) {
+            $value = $input->getOption($option);
+            if ($value !== null) {
+                $substitutions[$envName] = $value;
+            }
+        }
+        return $substitutions;
     }
 }

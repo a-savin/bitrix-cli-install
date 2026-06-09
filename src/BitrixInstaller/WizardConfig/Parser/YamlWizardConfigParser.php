@@ -16,9 +16,9 @@ class YamlWizardConfigParser implements WizardConfigParserInterface
         $this->wizardConfigBuilder = $wizardConfigBuilder;
     }
 
-    public function parse(SplFileObject $configFile): WizardConfig
+    public function parse(SplFileObject $configFile, array $overrideSubstitutions = []): WizardConfig
     {
         $yamlData = Yaml::parseFile($configFile->getPathname());
-        return $this->wizardConfigBuilder->build($yamlData);
+        return $this->wizardConfigBuilder->build($yamlData, $overrideSubstitutions);
     }
 }

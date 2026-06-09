@@ -40,6 +40,13 @@ bitrix:install <distributive> [<document-root>] [options]
 |---|---|---|
 | `--wizard-config` | `default.yaml` | YAML-файл с конфигурацией мастера установки |
 | `--repeat` | `5` | Количество повторных попыток при ошибке на каждом шаге |
+| `--db-host` | — | Хост БД (перекрывает env `BITRIX_DB_HOST`) |
+| `--db-name` | — | Имя БД (перекрывает env `BITRIX_DB_NAME`) |
+| `--db-user` | — | Пользователь БД (перекрывает env `BITRIX_DB_LOGIN`) |
+| `--db-password` | — | Пароль БД (перекрывает env `BITRIX_DB_PASSWORD`) |
+| `--admin-login` | — | Логин администратора (перекрывает env `BITRIX_ADMIN_LOGIN`) |
+| `--admin-password` | — | Пароль администратора (перекрывает env `BITRIX_ADMIN_PASSWORD`) |
+| `--admin-email` | — | Email администратора (перекрывает env `BITRIX_ADMIN_EMAIL`) |
 
 **Примеры:**
 
@@ -55,6 +62,11 @@ bitrix:install <distributive> [<document-root>] [options]
 
 # Установка Битрикс24 с собственным wizard-конфигом
 ./vendor/bin/bitrix-cli-install bitrix:install start_encode.zip /var/www/html --wizard-config=bitrix24.yaml
+
+# Параметры БД и администратора прямо в командной строке
+./vendor/bin/bitrix-cli-install bitrix:install start_encode.zip /var/www/html \
+  --db-host=127.0.0.1 --db-name=bitrix --db-user=bitrix --db-password=secret \
+  --admin-login=admin --admin-password=admin123 --admin-email=admin@example.com
 ```
 
 ---
@@ -82,6 +94,10 @@ bitrix:restore <backup> <document-root> [options]
 | `--wizard-config` | `-w` | — | YAML-файл с параметрами подключения к БД |
 | `--skip` | — | — | Пропустить этап (можно указать несколько раз) |
 | `--encrypt-key` | `-k` | — | Пароль для расшифровки зашифрованного архива |
+| `--db-host` | — | — | Хост БД (перекрывает env `BITRIX_DB_HOST`) |
+| `--db-name` | — | — | Имя БД (перекрывает env `BITRIX_DB_NAME`) |
+| `--db-user` | — | — | Пользователь БД (перекрывает env `BITRIX_DB_LOGIN`) |
+| `--db-password` | — | — | Пароль БД (перекрывает env `BITRIX_DB_PASSWORD`) |
 
 **Доступные этапы для `--skip`:**
 
@@ -95,24 +111,24 @@ bitrix:restore <backup> <document-root> [options]
 **Примеры:**
 
 ```bash
-# Восстановление из локального архива
+# Восстановление из локального архива (параметры БД берутся из env или default.yaml)
 ./vendor/bin/bitrix-cli-install bitrix:restore /backups/site.tar.gz /var/www/html
+
+# Параметры БД прямо в командной строке
+./vendor/bin/bitrix-cli-install bitrix:restore /backups/site.tar.gz /var/www/html \
+  --db-host=127.0.0.1 --db-name=bitrix --db-user=bitrix --db-password=secret
 
 # Восстановление из архива по URL
 ./vendor/bin/bitrix-cli-install bitrix:restore https://example.com/backup.tar.gz /var/www/html
 
 # Восстановление зашифрованного архива
-./vendor/bin/bitrix-cli-install bitrix:restore backup.tar.gz /var/www/html --encrypt-key="секретный_пароль"
-# или
 ./vendor/bin/bitrix-cli-install bitrix:restore backup.tar.gz /var/www/html -k "секретный_пароль"
 
 # Только восстановление базы данных (файлы уже распакованы)
 ./vendor/bin/bitrix-cli-install bitrix:restore backup.tar.gz /var/www/html \
-  --skip=init_restore \
-  --skip=download_backup \
-  --skip=unpack_backup
+  --skip=init_restore --skip=download_backup --skip=unpack_backup
 
-# С явным указанием параметров БД через wizard-конфиг
+# Явный wizard-конфиг с параметрами БД
 ./vendor/bin/bitrix-cli-install bitrix:restore backup.tar.gz /var/www/html --wizard-config=my-config.yaml
 
 # Использование локального restore.php вместо загрузки с сайта Битрикс
@@ -139,12 +155,20 @@ bitrix:uninstall <document-root> [options]
 
 | Опция | По умолчанию | Описание |
 |---|---|---|
-| `--wizard-config` | `default` | YAML-файл с параметрами подключения к БД для удаления таблиц |
+| `--wizard-config` | `default.yaml` | YAML-файл с параметрами подключения к БД |
+| `--db-host` | — | Хост БД (перекрывает env `BITRIX_DB_HOST`) |
+| `--db-name` | — | Имя БД (перекрывает env `BITRIX_DB_NAME`) |
+| `--db-user` | — | Пользователь БД (перекрывает env `BITRIX_DB_LOGIN`) |
+| `--db-password` | — | Пароль БД (перекрывает env `BITRIX_DB_PASSWORD`) |
 
 **Пример:**
 
 ```bash
 ./vendor/bin/bitrix-cli-install bitrix:uninstall /var/www/html
+
+# С явным указанием параметров БД
+./vendor/bin/bitrix-cli-install bitrix:uninstall /var/www/html \
+  --db-host=127.0.0.1 --db-name=bitrix --db-user=bitrix --db-password=secret
 ```
 
 ---
@@ -159,19 +183,27 @@ bitrix:uninstall <document-root> [options]
 | `config/default.yaml` | Базовая установка Битрикс (по умолчанию) |
 | `config/bitrix24.yaml` | Установка Битрикс24 |
 
+### Приоритет параметров
+
+Параметры конфига формируются по следующему приоритету (от высшего к низшему):
+
+1. **Явные значения в YAML-файле** — жёстко заданные строки, не содержащие `%PLACEHOLDER%`. Не перекрываются ничем.
+2. **CLI-флаги** — `--db-host`, `--db-password` и т.д. Перекрывают env-переменные, но не явные значения YAML.
+3. **Переменные окружения** — `BITRIX_DB_HOST`, `BITRIX_DB_PASSWORD` и т.д. Используются как запасной вариант.
+
+Подстановка работает через синтаксис `%ИМЯ%` в YAML: если значение поля — `%BITRIX_DB_HOST%`, оно заменяется CLI-флагом `--db-host` (если передан) или env-переменной `BITRIX_DB_HOST`. Явное значение `localhost` в YAML не затрагивается никакими флагами и переменными.
+
 ### Переменные окружения
 
-При использовании стандартного конфига `default.yaml` параметры подставляются из переменных окружения:
-
-| Переменная | Описание |
-|---|---|
-| `BITRIX_DB_HOST` | Хост базы данных |
-| `BITRIX_DB_NAME` | Имя базы данных |
-| `BITRIX_DB_LOGIN` | Пользователь базы данных |
-| `BITRIX_DB_PASSWORD` | Пароль базы данных |
-| `BITRIX_ADMIN_LOGIN` | Логин администратора сайта |
-| `BITRIX_ADMIN_PASSWORD` | Пароль администратора сайта |
-| `BITRIX_ADMIN_EMAIL` | Email администратора сайта |
+| Переменная | CLI-флаг | Описание |
+|---|---|---|
+| `BITRIX_DB_HOST` | `--db-host` | Хост базы данных |
+| `BITRIX_DB_NAME` | `--db-name` | Имя базы данных |
+| `BITRIX_DB_LOGIN` | `--db-user` | Пользователь базы данных |
+| `BITRIX_DB_PASSWORD` | `--db-password` | Пароль базы данных |
+| `BITRIX_ADMIN_LOGIN` | `--admin-login` | Логин администратора (только `bitrix:install`) |
+| `BITRIX_ADMIN_PASSWORD` | `--admin-password` | Пароль администратора (только `bitrix:install`) |
+| `BITRIX_ADMIN_EMAIL` | `--admin-email` | Email администратора (только `bitrix:install`) |
 
 Экспортировать переменные можно из `.env`-файла:
 
@@ -179,9 +211,12 @@ bitrix:uninstall <document-root> [options]
 set -a && source .env && set +a
 ```
 
-### Собственный wizard-конфиг
+### Выбор wizard-конфига
 
-Можно указать путь к своему YAML-файлу — абсолютный, относительный от текущей директории, или по имени файла (тогда поиск ведётся в `config/`):
+Команды ищут конфиг в следующем порядке:
+1. Абсолютный путь — если значение начинается с `/`
+2. Относительно текущей директории
+3. По имени файла в директории `config/` пакета (где лежат `default.yaml`, `bitrix24.yaml`)
 
 ```bash
 # По имени файла в config/
@@ -193,6 +228,16 @@ set -a && source .env && set +a
 # По относительному пути от текущей директории
 ./vendor/bin/bitrix-cli-install bitrix:install dist.zip /var/www --wizard-config=configs/my-install.yaml
 ```
+
+### Как `bitrix:restore` определяет параметры БД
+
+Команда перебирает источники параметров подключения по приоритету:
+
+1. **Стартовый конфиг приложения** — явный `--wizard-config` или `default.yaml` (с подстановкой CLI-флагов и env-переменных). Используется если в шаге `create_database` заполнены `__wiz_host`, `__wiz_user`, `__wiz_database`.
+2. **Ответ скрипта распаковки** — `restore.php` возвращает параметры БД после распаковки архива, если они были в конфиге сайта.
+3. **Авто-определение** — отдельный запрос к `restore.php` для получения параметров из файлов конфигурации сайта.
+
+Это означает, что для восстановления БД достаточно задать env-переменные или CLI-флаги — `--wizard-config` указывать необязательно.
 
 ---
 
@@ -288,10 +333,23 @@ steps:
 | `__wiz_file_access_perms` | Права на файлы (например, `0644`) |
 | `__wiz_folder_access_perms` | Права на директории (например, `0755`) |
 
-### Пример минимального конфига для `bitrix:restore`
+### Передача параметров БД в `bitrix:restore`
 
-Если нужно передать параметры БД в команду восстановления через `--wizard-config`, достаточно только шага `create_database`:
+Три равнозначных способа — выбирайте удобный:
 
+**1. CLI-флаги** (не нужен конфиг-файл):
+```bash
+./vendor/bin/bitrix-cli-install bitrix:restore backup.tar.gz /var/www/html \
+  --db-host=127.0.0.1 --db-name=bitrix --db-user=bitrix --db-password=secret
+```
+
+**2. Переменные окружения** (не нужен конфиг-файл):
+```bash
+export BITRIX_DB_HOST=127.0.0.1 BITRIX_DB_NAME=bitrix BITRIX_DB_LOGIN=bitrix BITRIX_DB_PASSWORD=secret
+./vendor/bin/bitrix-cli-install bitrix:restore backup.tar.gz /var/www/html
+```
+
+**3. Минимальный wizard-конфиг** (явные значения, не зависят от env):
 ```yaml
 steps:
     -   CurrentStepID: create_database
@@ -300,41 +358,36 @@ steps:
         __wiz_password: secret
         __wiz_database: bitrix_db
 ```
+```bash
+./vendor/bin/bitrix-cli-install bitrix:restore backup.tar.gz /var/www/html --wizard-config=db.yaml
+```
 
 ---
 
 ## Типичный сценарий: установка в CI/CD
 
 ```bash
-# .env
-BITRIX_DB_HOST=127.0.0.1
-BITRIX_DB_NAME=bitrix
-BITRIX_DB_LOGIN=bitrix
-BITRIX_DB_PASSWORD=secret
-BITRIX_ADMIN_LOGIN=admin
-BITRIX_ADMIN_PASSWORD=admin123
-BITRIX_ADMIN_EMAIL=admin@example.com
-
-# Запуск
+# Вариант 1: через .env-файл
 set -a && source .env && set +a
 composer install --no-dev
 ./vendor/bin/bitrix-cli-install bitrix:install https://www.1c-bitrix.ru/download/start_encode.zip /var/www/html
+
+# Вариант 2: параметры прямо в командной строке (удобно в CI где env задаются через secrets)
+composer install --no-dev
+./vendor/bin/bitrix-cli-install bitrix:install start_encode.zip /var/www/html \
+  --db-host=127.0.0.1 --db-name=bitrix --db-user=bitrix --db-password="$DB_PASSWORD" \
+  --admin-login=admin --admin-password="$ADMIN_PASSWORD" --admin-email=admin@example.com
 ```
 
 ## Типичный сценарий: восстановление бэкапа в CI/CD
 
 ```bash
+# Параметры БД через env-переменные (default.yaml подтянется автоматически)
 set -a && source .env && set +a
+./vendor/bin/bitrix-cli-install bitrix:restore /backups/production.tar.gz /var/www/html
 
-# Бэкап хранится локально, параметры БД — из wizard-конфига
-./vendor/bin/bitrix-cli-install bitrix:restore \
-  /backups/production-2024-01-15.tar.gz \
-  /var/www/html \
-  --wizard-config=config/default.yaml
-
-# Зашифрованный бэкап
-./vendor/bin/bitrix-cli-install bitrix:restore \
-  /backups/production-encrypted.tar.gz \
-  /var/www/html \
+# Параметры БД через CLI-флаги + зашифрованный архив
+./vendor/bin/bitrix-cli-install bitrix:restore /backups/production.tar.gz /var/www/html \
+  --db-host=127.0.0.1 --db-name=bitrix --db-user=bitrix --db-password="$DB_PASSWORD" \
   -k "$BACKUP_PASSWORD"
 ```

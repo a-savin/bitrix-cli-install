@@ -32,11 +32,12 @@ class WizardConfigFactory
     public function createFromPath(
         string $configFilePath,
         array $configDirectories = [],
-        bool $useFallback = true
+        bool $useFallback = true,
+        array $overrideSubstitutions = []
     ): WizardConfig {
         $configFile = $this->findConfigFile($configFilePath)
             ?? $this->locator->locate($configFilePath, $configDirectories, $useFallback);
-        return $this->parser->parse($configFile);
+        return $this->parser->parse($configFile, $overrideSubstitutions);
     }
 
     /**

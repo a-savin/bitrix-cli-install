@@ -27,13 +27,17 @@ class BitrixRestoreConfig
     /** @var string|null */
     public $encryptKey;
 
+    /** @var array */
+    public $configSubstitutions;
+
     public function __construct(
         SplFileInfo $documentRoot,
         string $restoreScriptUri,
         string $backupUri,
         array $skips,
         string $wizardConfig = null,
-        string $encryptKey = null
+        string $encryptKey = null,
+        array $configSubstitutions = []
     ) {
         if (!$documentRoot->isDir()) {
             throw new InvalidArgumentException(sprintf('documentRoot должен быть директорией, передано %s', $documentRoot->getPathname()));
@@ -63,5 +67,6 @@ class BitrixRestoreConfig
         $this->skips = $skips;
         $this->wizardConfig = $wizardConfig;
         $this->encryptKey = $encryptKey;
+        $this->configSubstitutions = $configSubstitutions;
     }
 }
